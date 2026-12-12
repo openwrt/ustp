@@ -218,6 +218,7 @@ static void set_if_up(port_t *prt, bool up)
     int duplex = -1;
     bool changed = false;
     bool bpdu_filter;
+    int root_block;
 
     if(check_mac_address(prt->sysdeps.name, prt->sysdeps.macaddr))
     {
@@ -268,6 +269,17 @@ static void set_if_up(port_t *prt, bool up)
 	    CIST_PortConfig cfg = {
 		    .bpdu_filter_port = bpdu_filter,
 		    .set_bpdu_filter_port = true
+	    };
+
+	    MSTP_IN_set_cist_port_config(prt, &cfg);
+	}
+
+	/* The kernel flag of kernel STP, here the 802.1Q restrictedRole */
+	root_block = get_root_block(prt->sysdeps.name);
+	if (root_block >= 0 && root_block != prt->restrictedRole) {
+	    CIST_PortConfig cfg = {
+		    .restricted_role = root_block,
+		    .set_restricted_role = true
 	    };
 
 	    MSTP_IN_set_cist_port_config(prt, &cfg);
