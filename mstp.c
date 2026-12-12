@@ -1163,8 +1163,17 @@ int MSTP_IN_set_cist_port_config(port_t *prt, CIST_PortConfig *cfg)
     {
         if(prt->restrictedRole != cfg->restricted_role)
         {
+            per_tree_port_t *ptp;
+
             prt->restrictedRole = cfg->restricted_role;
+            INFO_PRTNAME(br, prt, "restrictedRole new=%d", prt->restrictedRole);
             changed = true;
+            /* An input of the role selection of every tree */
+            FOREACH_PTP_IN_PORT(ptp, prt)
+            {
+                ptp->selected = false;
+                ptp->reselect = true;
+            }
         }
     }
 

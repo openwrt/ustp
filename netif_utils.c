@@ -181,6 +181,11 @@ int get_bpdu_filter(char *if_name)
 	return get_port_file(if_name, "bpdu_filter");
 }
 
+int get_root_block(char *if_name)
+{
+	return get_port_file(if_name, "root_block");
+}
+
 int get_bridge_portno(char *if_name)
 {
 	return get_port_file(if_name, "port_no");
