@@ -29,12 +29,12 @@ documentation and/or software.
 /*
 ** Function: hmac_md5 from RFC-2104
 */
-void hmac_md5(text, text_len, key, key_len, digest)
-unsigned char*  text;       /* pointer to data stream */
-int             text_len;   /* length of data stream */
-unsigned char*  key;        /* pointer to authentication key */
-int             key_len;    /* length of authentication key */
-caddr_t         digest;     /* caller digest to be filled in */
+void hmac_md5(
+    unsigned char*  text,       /* pointer to data stream */
+    int             text_len,   /* length of data stream */
+    unsigned char*  key,        /* pointer to authentication key */
+    int             key_len,    /* length of authentication key */
+    caddr_t         digest)     /* caller digest to be filled in */
 {
     md5_ctx_t context;
     unsigned char k_ipad[65];    /* inner padding -
