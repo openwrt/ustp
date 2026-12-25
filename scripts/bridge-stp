@@ -13,4 +13,39 @@ case "$cmd" in
 	;;
 esac
 
-ubus call ustp bridge_state '{ "name": "'"$bridge"'", "enabled": '$enabled' }'
+bridge_state() {
+	ubus call ustp bridge_state '{ "name": "'"$bridge"'", "enabled": '$enabled' }'
+}
+
+# Is this a bridge for which netifd enables userspace STP?
+netifd_stp_bridge() {
+	local section="$1" name stp stp_kernel
+
+	config_get name "$section" name
+	[ "$name" = "$bridge" ] || return 0
+	config_get_bool stp "$section" stp 0
+	config_get_bool stp_kernel "$section" stp_kernel 0
+	[ "$stp" = 1 ] && [ "$stp_kernel" = 0 ] && found=1
+}
+
+bridge_state
+ret=$?
+
+# ustpd refuses a bridge without a configuration (UBUS_STATUS_NOT_FOUND, exit
+# code 252). netifd sends the configuration to the subscribers of its device
+# object, and ustpd retries that subscription once per second. A bridge that
+# netifd creates within this second is unknown, and the kernel logs "failed to
+# start userspace STP (64512)". Start it with the defaults. When ustpd has
+# subscribed, netifd sends the real configuration and restarts STP.
+if [ "$ret" = 252 ] && [ "$cmd" = start ]; then
+	found=
+	. /lib/functions.sh
+	config_load network
+	config_foreach netifd_stp_bridge device
+	if [ -n "$found" ]; then
+		ubus call ustp add_bridge '{ "name": "'"$bridge"'" }' && bridge_state
+		ret=$?
+	fi
+fi
+
+exit $ret
