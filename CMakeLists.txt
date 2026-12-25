@@ -22,7 +22,7 @@ if(USTP_BUILD_DAEMON)
 	INSTALL(TARGETS ustpd
 		RUNTIME DESTINATION sbin
 	)
-	INSTALL(FILES scripts/bridge-stp
+	INSTALL(PROGRAMS scripts/bridge-stp
 		DESTINATION sbin
 	)
 endif()
