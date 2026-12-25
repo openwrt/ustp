@@ -57,6 +57,8 @@ ubus_set_bridge_config(struct blob_attr *attr)
 
 	bridge_config_expire();
 	cfg = bridge_config_get(blobmsg_get_string(cur), true);
+	if (!cfg)
+		return false;
 
 	/* the bridge identifier carries the priority in steps of 4096 */
 	cfg->priority = DEFAULT_BRIDGE_PRIORITY;
