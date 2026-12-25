@@ -217,7 +217,7 @@ static void set_if_up(port_t *prt, bool up)
     int speed = -1;
     int duplex = -1;
     bool changed = false;
-    bool bpdu_filter;
+    int bpdu_filter;
 
     if(check_mac_address(prt->sysdeps.name, prt->sysdeps.macaddr))
     {
@@ -264,9 +264,9 @@ static void set_if_up(port_t *prt, bool up)
         }
 
 	bpdu_filter = get_bpdu_filter(prt->sysdeps.name);
-	if (bpdu_filter != prt->bpduFilterPort) {
+	if (bpdu_filter >= 0 && !!bpdu_filter != prt->bpduFilterPort) {
 	    CIST_PortConfig cfg = {
-		    .bpdu_filter_port = bpdu_filter,
+		    .bpdu_filter_port = !!bpdu_filter,
 		    .set_bpdu_filter_port = true
 	    };
 
@@ -630,7 +630,7 @@ static int not_dot_dotdot(const struct dirent *entry)
 {
 	const char *n = entry->d_name;
 
-	return strcmp(n, ".") || strcmp(n, "..");
+	return strcmp(n, ".") && strcmp(n, "..");
 }
 
 static int get_port_list(const char *br_ifname, struct dirent ***namelist)
@@ -640,6 +640,26 @@ static int get_port_list(const char *br_ifname, struct dirent ***namelist)
 	snprintf(buf, sizeof(buf), SYSFS_CLASS_NET "/%.230s/brif", br_ifname);
 
 	return scandir(buf, namelist, not_dot_dotdot, versionsort);
+}
+
+static int resolve_port_list(struct dirent **namelist, int n_ports,
+			     int **port_list)
+{
+	int *resolved = NULL;
+	int i;
+
+	if (n_ports)
+		resolved = calloc(n_ports, sizeof(*resolved));
+
+	for (i = 0; i < n_ports; i++) {
+		/* A port may disappear between scandir and if_nametoindex. */
+		if (resolved)
+			resolved[i] = if_nametoindex(namelist[i]->d_name);
+		free(namelist[i]);
+	}
+	free(namelist);
+	*port_list = resolved;
+	return n_ports && !resolved ? -1 : 0;
 }
 
 int bridge_create(int bridge_idx, CIST_BridgeConfig *cfg, unsigned int priority)
@@ -666,13 +686,15 @@ int bridge_create(int bridge_idx, CIST_BridgeConfig *cfg, unsigned int priority)
 		set_br_up(br, !!(flags & IFF_UP));
 
 	n_ports = get_port_list(br->sysdeps.name, &namelist);
-	port_list = alloca(n_ports * sizeof(*port_list));
-
-	for (i = 0; i < n_ports; i++) {
-		port_list[i] = if_nametoindex(namelist[i]->d_name);
-		free(namelist[i]);
+	if (n_ports < 0) {
+		ERROR_BRNAME(br, "Couldn't enumerate bridge ports: %m");
+		return -1;
 	}
-	free(namelist);
+
+	if (resolve_port_list(namelist, n_ports, &port_list)) {
+		ERROR_BRNAME(br, "Couldn't resolve bridge ports");
+		return -1;
+	}
 
     list_for_each_entry_safe(port, tmp, &br->ports, br_list) {
 		found = false;
@@ -690,6 +712,9 @@ int bridge_create(int bridge_idx, CIST_BridgeConfig *cfg, unsigned int priority)
 	}
 
 	for (i = 0; i < n_ports; i++) {
+		if (!port_list[i])
+			continue;
+
 		port = find_if(br, port_list[i]);
 		if (port)
 			continue;
@@ -714,6 +739,7 @@ int bridge_create(int bridge_idx, CIST_BridgeConfig *cfg, unsigned int priority)
 		set_if_up(port, !(~flags & (IFF_UP | IFF_RUNNING)));
 	}
 
+	free(port_list);
 	return 0;
 }
 
