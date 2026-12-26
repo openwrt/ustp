@@ -29,6 +29,15 @@ static pthread_cond_t w_cond = PTHREAD_COND_INITIALIZER;
 static LIST_HEAD(w_queue);
 static struct uloop_timeout w_timer;
 
+struct worker_port_request {
+	pthread_cond_t reply;
+	int port_idx;
+	CIST_PortConfig *cfg;
+	CIST_PortStatus *status;
+	int result;
+	bool done;
+};
+
 struct worker_queued_event {
 	struct list_head list;
 	struct worker_event ev;
@@ -48,7 +57,9 @@ static struct worker_event *worker_next_event(void)
 	pthread_mutex_unlock(&w_lock);
 
 	memcpy(&ev_data, &ev->ev, sizeof(ev_data));
-	free(ev);
+	/* Synchronous requests live on the waiting caller's stack. */
+	if (ev_data.type != WORKER_EV_PORT_CONFIG)
+		free(ev);
 
 	return &ev_data;
 }
@@ -56,7 +67,18 @@ static struct worker_event *worker_next_event(void)
 static void
 handle_worker_event(struct worker_event *ev)
 {
+	struct worker_port_request *port;
+
 	switch (ev->type) {
+	case WORKER_EV_PORT_CONFIG:
+		port = ev->port_req;
+		port->result = bridge_port_config(ev->bridge_idx, port->port_idx,
+						  port->cfg, port->status);
+		pthread_mutex_lock(&w_lock);
+		port->done = true;
+		pthread_cond_signal(&port->reply);
+		pthread_mutex_unlock(&w_lock);
+		break;
 	case WORKER_EV_ONE_SECOND:
 		bridge_one_second();
 		break;
@@ -133,4 +155,35 @@ void worker_queue_event(struct worker_event *ev)
 	pthread_mutex_unlock(&w_lock);
 
 	pthread_cond_signal(&w_cond);
+}
+
+/* Serialize port access with bridge creation, deletion and BPDU processing.
+ * The caller owns the request and its buffers until the worker replies.
+ */
+int worker_port_config(int bridge_idx, int port_idx, CIST_PortConfig *cfg,
+		       CIST_PortStatus *status)
+{
+	struct worker_port_request port = {
+		.reply = PTHREAD_COND_INITIALIZER,
+		.port_idx = port_idx,
+		.cfg = cfg,
+		.status = status,
+	};
+	struct worker_queued_event request = {
+		.ev = {
+			.type = WORKER_EV_PORT_CONFIG,
+			.bridge_idx = bridge_idx,
+			.port_req = &port,
+		},
+	};
+
+	pthread_mutex_lock(&w_lock);
+	list_add_tail(&request.list, &w_queue);
+	pthread_cond_signal(&w_cond);
+	while (!port.done)
+		pthread_cond_wait(&port.reply, &w_lock);
+	pthread_mutex_unlock(&w_lock);
+	pthread_cond_destroy(&port.reply);
+
+	return port.result;
 }

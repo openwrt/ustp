@@ -25,6 +25,8 @@
 
 int bridge_create(int bridge_idx, CIST_BridgeConfig *cfg,
 		  unsigned int priority);
+int bridge_port_config(int bridge_idx, int port_idx, CIST_PortConfig *cfg,
+		       CIST_PortStatus *status);
 void bridge_delete(int bridge_idx);
 int bridge_track_fini(void);
 

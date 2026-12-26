@@ -22,6 +22,7 @@ enum worker_event_type {
 	WORKER_EV_BRIDGE_EVENT,
 	WORKER_EV_BRIDGE_ADD,
 	WORKER_EV_BRIDGE_REMOVE,
+	WORKER_EV_PORT_CONFIG,
 	WORKER_EV_ONE_SECOND,
 };
 
@@ -31,8 +32,11 @@ struct worker_event {
 	int bridge_idx;
 	CIST_BridgeConfig bridge_config;
 	unsigned int bridge_priority;
+	struct worker_port_request *port_req;
 };
 
+int worker_port_config(int bridge_idx, int port_idx, CIST_PortConfig *cfg,
+		       CIST_PortStatus *status);
 int worker_init(void);
 void worker_cleanup(void);
 void worker_queue_event(struct worker_event *ev);
