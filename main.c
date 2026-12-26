@@ -89,8 +89,8 @@ int main(int argc, char *argv[])
 	ustp_ubus_init();
 
 	uloop_run();
-	bridge_track_fini();
 	worker_cleanup();
+	bridge_track_fini();
 	ustp_ubus_exit();
 	uloop_done();
 

@@ -23,6 +23,8 @@ extern struct avl_tree bridge_config;
 struct bridge_config {
 	struct avl_node node;
 	uint32_t timestamp;
+	uint32_t netifd_id;
+	int netifd_ifindex;
 	CIST_BridgeConfig config;
 	unsigned int priority;
 };

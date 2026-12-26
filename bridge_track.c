@@ -36,6 +36,7 @@
 #include <net/if.h>
 #include <dirent.h>
 
+#include "ubus.h"
 #include "bridge_ctl.h"
 #include "bridge_track.h"
 #include "netif_utils.h"
@@ -724,11 +725,14 @@ void bridge_delete(int index)
 
 int bridge_track_fini(void)
 {
-    INFO("Stopping all bridges");
     bridge_t *br;
+
+    /* Only the main thread remains after worker_cleanup(). */
     list_for_each_entry(br, &bridges, list)
     {
-        set_br_up(br, false);
+        /* Preserve the current state of both blocked and forwarding ports. */
+        if (!ustp_ubus_prepare_handoff(br->sysdeps.name, br->sysdeps.if_index))
+            set_br_up(br, false);
     }
     return 0;
 }
