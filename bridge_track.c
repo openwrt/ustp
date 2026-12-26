@@ -24,6 +24,7 @@
 
 ******************************************************************************/
 #define _GNU_SOURCE
+#include <errno.h>
 #include <string.h>
 #include <unistd.h>
 #include <fcntl.h>
@@ -130,6 +131,24 @@ static port_t * find_if(bridge_t * br, int if_index)
             return prt;
     }
     return NULL;
+}
+
+int bridge_port_config(int bridge_idx, int port_idx, CIST_PortConfig *cfg,
+                       CIST_PortStatus *status)
+{
+    bridge_t *br = find_br(bridge_idx);
+    port_t *prt;
+
+    if (!br || !(prt = find_if(br, port_idx)))
+        return -ENOENT;
+
+    if (cfg && MSTP_IN_set_cist_port_config(prt, cfg))
+        return -EINVAL;
+
+    if (status)
+        MSTP_IN_get_cist_port_status(prt, status);
+
+    return 0;
 }
 
 static inline void delete_if(port_t *prt)

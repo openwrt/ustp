@@ -11,6 +11,7 @@
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
  */
+#include <errno.h>
 #include <libubus.h>
 #include <libubox/uloop.h>
 #include "config.h"
@@ -159,7 +160,68 @@ ubus_bridge_state(struct ubus_context *ctx, struct ubus_object *obj,
 	return 0;
 }
 
+enum port_attr {
+	PORT_BRIDGE,
+	PORT_NAME,
+	PORT_AUTO_EDGE,
+	__PORT_MAX
+};
+
+static const struct blobmsg_policy port_policy[__PORT_MAX] = {
+	[PORT_BRIDGE] = { "bridge", BLOBMSG_TYPE_STRING },
+	[PORT_NAME] = { "port", BLOBMSG_TYPE_STRING },
+	[PORT_AUTO_EDGE] = { "auto_edge_port", BLOBMSG_TYPE_BOOL },
+};
+
+static int
+ubus_port_config(struct ubus_context *ctx, struct ubus_object *obj,
+		 struct ubus_request_data *req, const char *method,
+		 struct blob_attr *msg)
+{
+	bool set = !strcmp(method, "set_port_config");
+	int count = set ? __PORT_MAX : PORT_AUTO_EDGE;
+	struct blob_attr *tb[__PORT_MAX];
+	CIST_PortStatus status = {};
+	CIST_PortConfig cfg = {};
+	int bridge_idx, port_idx, i, ret;
+
+	if (blobmsg_parse(port_policy, count, tb, blobmsg_data(msg), blobmsg_len(msg)))
+		return UBUS_STATUS_INVALID_ARGUMENT;
+
+	for (i = 0; i < count; i++)
+		if (!tb[i])
+			return UBUS_STATUS_INVALID_ARGUMENT;
+
+	bridge_idx = if_nametoindex(blobmsg_get_string(tb[PORT_BRIDGE]));
+	port_idx = if_nametoindex(blobmsg_get_string(tb[PORT_NAME]));
+	if (!bridge_idx || !port_idx)
+		return UBUS_STATUS_NOT_FOUND;
+
+	if (set) {
+		cfg.set_auto_edge_port = true;
+		cfg.auto_edge_port = blobmsg_get_bool(tb[PORT_AUTO_EDGE]);
+	}
+
+	ret = worker_port_config(bridge_idx, port_idx, set ? &cfg : NULL,
+				 set ? NULL : &status);
+	if (ret == -ENOENT)
+		return UBUS_STATUS_NOT_FOUND;
+	if (ret)
+		return UBUS_STATUS_UNKNOWN_ERROR;
+	if (set)
+		return 0;
+
+	blob_buf_init(&b, 0);
+	blobmsg_add_u8(&b, "admin_edge_port", status.admin_edge_port);
+	blobmsg_add_u8(&b, "auto_edge_port", status.auto_edge_port);
+	blobmsg_add_u8(&b, "oper_edge_port", status.oper_edge_port);
+	return ubus_send_reply(ctx, req, b.head);
+}
+
 static const struct ubus_method ustp_methods[] = {
+	UBUS_METHOD("set_port_config", ubus_port_config, port_policy),
+	UBUS_METHOD_MASK("get_port_status", ubus_port_config, port_policy,
+			 (1U << PORT_BRIDGE) | (1U << PORT_NAME)),
 	UBUS_METHOD("add_bridge", ubus_add_bridge, bridge_config_policy),
 	UBUS_METHOD("bridge_state", ubus_bridge_state, bridge_state_policy),
 };
