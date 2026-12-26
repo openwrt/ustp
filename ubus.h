@@ -14,7 +14,10 @@
 #ifndef __UBUS_H
 #define __UBUS_H
 
+#include <stdbool.h>
+
 void ustp_ubus_init(void);
+bool ustp_ubus_prepare_handoff(const char *name, int ifindex);
 void ustp_ubus_exit(void);
 
 #endif
